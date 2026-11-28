@@ -392,6 +392,8 @@ exports.onBoardCustomer = async (req, res) => {
         );
 
         let branchCode = await getBranchFromCBS(basicR.CREATED_BRANCH_ID);
+        let makerUserName = await getUserNameByID(basicR.MAKER_USER_ID);
+        let verifierUserName = await getUserNameByID(basicR.VERIFIER_USER_ID);
 
         let account_opening_data = {
             "custobj": {
@@ -701,7 +703,12 @@ exports.onBoardCustomer = async (req, res) => {
                 "and_acopn_brncd": branchCode,
                 "and_acopened_atbrn": branchCode,
                 "brncode": branchCode,
-                "bankcode": 1
+                "bankcode": 1,
+                "and_minority": (nominee.IS_MINOR == 1 || nominee.IS_MINOR === true || nominee.IS_MINOR === 'Y' || nominee.IS_MINOR === 'true') ? 'Y' : 'N',
+                "and_entby": makerUserName,
+                "and_authby": verifierUserName,
+                "and_authdt": generateNewDate(),
+                "and_entdt": generateNewDate()
             })) : null,
             "impairmentplobj": (personalR && (personalR.IS_DISABLED == 1 || personalR.IS_DISABLED == '1' || personalR.IS_DISABLED === true)) ? {
                 "imp_difstatus": 1,
