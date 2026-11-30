@@ -631,8 +631,7 @@ exports.onBoardCustomer = async (req, res) => {
             "acmst_obj": {
                 "checkbookfacility": serviceR.CHEQUE_BOOK ? "Y" : "N",
                 "schemecode": Number(depositR.SCHEME_CODE),
-                "minbalancecat": Number(depositR.MINIMUM_BALANCE_CATEGORY),
-
+                "MINBALCTG": Number(depositR.MINIMUM_BALANCE_CATEGORY),
                 "acctitle": `${personalR.LAST_NAME} ${personalR.FIRST_NAME} ${personalR.MIDDLE_NAME}`,
 
                 "jointacc": "N",
@@ -697,6 +696,7 @@ exports.onBoardCustomer = async (req, res) => {
                 "and_nominaddrs": nominee.NOMINEE_ADDRESS,
                 "and_relation": Relation(nominee.RELATION),
                 "and_dtofnom": convertDate(nominee.NOMINEE_DOB),
+                "nominee_type": nominee.NOMINATION_TYPE == "Simultaneous" ? "ST" : "SC",
                 "seq_no": index + 1,
                 "and_cancel": "N",
                 "and_percentage": nominee.SHARE_PERCENTAGE || 100,
@@ -707,10 +707,10 @@ exports.onBoardCustomer = async (req, res) => {
                 "and_minority": (nominee.IS_MINOR == 1 || nominee.IS_MINOR === true || nominee.IS_MINOR === 'Y' || nominee.IS_MINOR === 'true') ? 'Y' : 'N',
                 "and_entby": makerUserName,
                 "and_authby": verifierUserName,
-                "and_authdt": generateNewDate(),
-                "and_entdt": generateNewDate()
+                "and_authdt": generateNewDate(false),
+                "and_entdt": generateNewDate(false)
             })) : null,
-            "impairmentplobj": (personalR && (personalR.IS_DISABLED == 1 || personalR.IS_DISABLED == '1' || personalR.IS_DISABLED === true)) ? {
+            "disb_OBJ": (personalR && (personalR.IS_DISABLED == 1 || personalR.IS_DISABLED == '1' || personalR.IS_DISABLED === true)) ? {
                 "imp_difstatus": 1,
                 "imp_typofimp": personalR.TYPE_OF_DISABILITY || null,
                 "imp_percentg": personalR.DISABILITY_PERCENTAGE ? Number(personalR.DISABILITY_PERCENTAGE) : null,
@@ -1329,7 +1329,7 @@ async function getDocument(NAME, arr) {
 }
 
 
-function convertDate(date, srcFormate = 'dd/mm/yyyy') {
+function convertDate(date) {
     if (!date) return "";
     if (typeof date === 'string') {
         if (date.includes('/')) {
@@ -1358,7 +1358,7 @@ function convertDate(date, srcFormate = 'dd/mm/yyyy') {
 
 function addZ(n) { return n < 10 ? '0' + n : '' + n; }
 
-function generateNewDate() {
+function generateNewDate(time=true) {
     let day = new Date().getDate();
     let month = new Date().getMonth() + 1;
     let year = new Date().getFullYear();
@@ -1370,6 +1370,10 @@ function generateNewDate() {
 
 
     let date = `${addZ(day)}-${addZ(month)}-${year} ${addZ(hour)}:${addZ(minute)}:${addZ(second)}`
+
+    if(time == false){
+        date = `${addZ(day)}-${addZ(month)}-${year}`
+    }
 
     return date;
 }
