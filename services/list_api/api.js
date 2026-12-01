@@ -695,7 +695,8 @@ exports.onBoardCustomer = async (req, res) => {
                 "and_nominame": nominee.NOMINEE_NAME,
                 "and_nominaddrs": nominee.NOMINEE_ADDRESS,
                 "and_relation": Relation(nominee.RELATION),
-                "and_dtofnom": convertDate(nominee.NOMINEE_DOB),
+                "and_dtofnom": generateNewDate(false),
+                "and_dtofbirth": convertDate(nominee.NOMINEE_DOB),
                 "nominee_type": nominee.NOMINATION_TYPE == "Simultaneous" ? "ST" : "SC",
                 "seq_no": index + 1,
                 "and_cancel": "N",
@@ -1358,7 +1359,7 @@ function convertDate(date) {
 
 function addZ(n) { return n < 10 ? '0' + n : '' + n; }
 
-function generateNewDate(time=true) {
+function generateNewDate(time = true) {
     let day = new Date().getDate();
     let month = new Date().getMonth() + 1;
     let year = new Date().getFullYear();
@@ -1371,7 +1372,7 @@ function generateNewDate(time=true) {
 
     let date = `${addZ(day)}-${addZ(month)}-${year} ${addZ(hour)}:${addZ(minute)}:${addZ(second)}`
 
-    if(time == false){
+    if (time == false) {
         date = `${addZ(day)}-${addZ(month)}-${year}`
     }
 
