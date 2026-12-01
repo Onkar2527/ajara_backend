@@ -1,6 +1,95 @@
 const db = require('../utilities/dbModule');
+const fs = require('fs');
+const crypto = require('crypto');
 
 const applicant_table = 'applicants_personal_details';
+
+function normalizeKycDataUrl(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (trimmed.length < 32) return null;
+    const match = trimmed.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/i);
+    if (match) {
+        const mimeType = match[1].toLowerCase();
+        const ext = mimeType.includes('png') ? 'png' : 'jpg';
+        return { dataUrl: `data:${mimeType};base64,${match[2].replace(/\s+/g, '')}`, mimeType, ext };
+    }
+    const cleaned = trimmed.replace(/\s+/g, '');
+    const isPng = cleaned.startsWith('iVBOR');
+    const mimeType = isPng ? 'image/png' : 'image/jpeg';
+    const ext = isPng ? 'png' : 'jpg';
+    return { dataUrl: `data:${mimeType};base64,${cleaned}`, mimeType, ext };
+}
+
+async function syncCbsKycImages(proposalId, applicantNo, kycImages, supportKey) {
+    if (!proposalId || !applicantNo || !kycImages || typeof kycImages !== 'object') return;
+
+    const docMappings = [
+        { key: 'PHOTO', canonicalName: 'Applicant Photo', matchNames: ['applicant photo'] },
+        { key: 'ID_PROOF_IMAGE', canonicalName: 'Applicant ID Proof', matchNames: ['applicant id proof'] },
+        { key: 'ADDRESS_PROOF_IMAGE', canonicalName: 'Applicant Address Proof', matchNames: ['applicant address proof'] },
+        { key: 'SIGNATURE_IMAGE', canonicalName: 'Signature', matchNames: ['signature', 'sign', 'applicant signature'] }
+    ];
+
+    await fs.promises.mkdir('./uploads/applicantDocuments', { recursive: true });
+
+    for (const map of docMappings) {
+        const rawImg = kycImages[map.key] || (map.key === 'SIGNATURE_IMAGE' ? kycImages.SIGN_IMAGE : '');
+        const parsed = normalizeKycDataUrl(rawImg);
+        if (!parsed) continue;
+
+        const fileName = `cbs_${proposalId}_${applicantNo}_${crypto.randomBytes(8).toString('hex')}.${parsed.ext}`;
+        const filePath = `./uploads/applicantDocuments/${fileName}`;
+        await fs.promises.writeFile(filePath, parsed.dataUrl, 'utf-8');
+
+        const placeholders = map.matchNames.map(() => '?').join(',');
+        const existingDocs = await db.executeQueryData(
+            `SELECT ID FROM applicant_documents WHERE APPLICANT_ID = ? AND APPLICANT_NO = ? AND LOWER(TRIM(DOCUMENT_NAME)) IN (${placeholders}) LIMIT 1`,
+            [proposalId, applicantNo, ...map.matchNames],
+            supportKey
+        );
+
+        if (existingDocs.length > 0) {
+            await db.executeQueryData(
+                `UPDATE applicant_documents SET FILE_LINK = ?, FILE_TYPE = ? WHERE ID = ?`,
+                [filePath, parsed.mimeType, existingDocs[0].ID],
+                supportKey
+            );
+        } else {
+            await db.executeQueryData(
+                `INSERT INTO applicant_documents (APPLICANT_ID, APPLICANT_NO, DOCUMENT_NAME, FILE_TYPE, FILE_LINK) VALUES (?, ?, ?, ?, ?)`,
+                [proposalId, applicantNo, map.canonicalName, parsed.mimeType, filePath],
+                supportKey
+            );
+        }
+
+        if (map.key === 'PHOTO') {
+            const photoFolder = `./uploads/applicantsPhotos/APPLICANT_ID-${proposalId}`;
+            const photoPath = `${photoFolder}/APPLICANT_NO-${applicantNo}.jpg`;
+            await fs.promises.mkdir(photoFolder, { recursive: true });
+            await fs.promises.writeFile(photoPath, parsed.dataUrl, 'utf-8');
+
+            const existingPhotos = await db.executeQueryData(
+                `SELECT ID FROM applicant_photos WHERE APPLICANT_ID = ? AND APPLICANT_NO = ? LIMIT 1`,
+                [proposalId, applicantNo],
+                supportKey
+            );
+            if (existingPhotos.length > 0) {
+                await db.executeQueryData(
+                    `UPDATE applicant_photos SET IMAGE_LINK = ? WHERE ID = ?`,
+                    [photoPath, existingPhotos[0].ID],
+                    supportKey
+                );
+            } else {
+                await db.executeQueryData(
+                    `INSERT INTO applicant_photos (APPLICANT_ID, APPLICANT_NO, IMAGE_LINK) VALUES (?, ?, ?)`,
+                    [proposalId, applicantNo, photoPath],
+                    supportKey
+                );
+            }
+        }
+    }
+}
 
 function reqData(req) {
 
@@ -208,6 +297,22 @@ function getAllApplicantsInfo(applicant, i) {
     if (applicant.DISABILITY_PERCENTAGE !== undefined) data.DISABILITY_PERCENTAGE = applicant.DISABILITY_PERCENTAGE;
     if (applicant.UDID_NO !== undefined) data.UDID_NO = applicant.UDID_NO;
 
+    // Existing customer CBS auto-filled fields (synced into applicants_personal_details when provided)
+    const optionalPersonalFields = [
+        'EMAIL_ID', 'MARITAL_STATUS', 'FATHER_OR_SPOUSE',
+        'F_OR_H_FIRST_NAME', 'F_OR_H_MIDDLE_NAME', 'F_OR_H_LAST_NAME', 'FATHER_TITLE',
+        'MOTHERS_NAME', 'MOTHERS_MIDDLE_NAME', 'MOTHERS_LAST_NAME', 'MOTHER_TITLE',
+        'ID_PROOF', 'ID_PROOF_NUMBER', 'PERMANENT_ADDRESS_PROOF', 'PERMANENT_ADDRESS_PROOF_NUMBER',
+        'CURRENT_ADDRESS', 'CURRENT_CITY', 'CURRENT_TALUKA', 'CURRENT_DISTRICT', 'CURRENT_LANDMARK', 'CURRENT_STATE', 'CURRENT_PINCODE', 'CURRENT_AREA',
+        'PERMANENT_ADDRESS', 'PERMANENT_CITY', 'PERMANENT_TALUKA', 'PERMANENT_DISTRICT', 'PERMANENT_LANDMARK', 'PERMANENT_STATE', 'PERMANENT_PINCODE', 'PERMANENT_AREA',
+        'OFFICE_ADDRESS', 'OFFICE_CITY', 'OFFICE_TALUKA', 'OFFICE_DISTRICT', 'OFFICE_LANDMARK', 'OFFICE_STATE', 'OFFICE_PINCODE', 'OFFICE_AREA'
+    ];
+    for (const field of optionalPersonalFields) {
+        if (applicant[field] !== undefined) {
+            data[field] = applicant[field];
+        }
+    }
+
     return data
 }
 
@@ -339,6 +444,11 @@ exports.create = async (req, res) => {
             await db.executeQueryData(applicantQuery, applicantPersonalData, supportKey);
             await db.executeQueryData(applicantPhotosQuery, applicantPhotoData, supportKey);
             await db.executeQuery(applicantDocumentsQuery, supportKey);
+
+            const applicantKycImages = req.body.kycImages && req.body.kycImages[applicantNo];
+            if (applicantKycImages) {
+                await syncCbsKycImages(proposalId, applicantNo, applicantKycImages, supportKey);
+            }
         }
 
         await db.commitConnection(connection);
@@ -420,6 +530,11 @@ exports.update1 = async (req, res) => {
                     await db.executeQueryData(applicantQuery, applicantPersonalData, supportKey);
                     await db.executeQueryData(applicantPhotosQuery, applicantPhotoData, supportKey);
                     await db.executeQuery(applicantDocumentsQuery, supportKey);
+                }
+
+                const applicantKycImages = req.body.kycImages && req.body.kycImages[applicantNo];
+                if (applicantKycImages) {
+                    await syncCbsKycImages(req.body.ID, applicantNo, applicantKycImages, supportKey);
                 }
             }
         }

@@ -156,6 +156,7 @@ exports.uploadDocument = async (req, res) => {
             filePath = './uploads/applicantDocuments/' + genrateRandomKey(32) + '.' + 'jpg';
         }
 
+        await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
         await fs.promises.writeFile(filePath, req.body.IMAGE_DATA, { flag: 'w' });
 
         const updateQuery = `update applicant_documents set APPLICANT_ID=?, APPLICANT_NO=?, DOCUMENT_NAME=?, FILE_TYPE=?, FILE_LINK=?, MAKER_REMARK=?, IS_APPROVED_CHECKER = ?, IS_APPROVED_VERIFIER = ? where ID = ?`;

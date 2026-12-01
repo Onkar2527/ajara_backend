@@ -571,7 +571,7 @@ exports.onBoardCustomer = async (req, res) => {
             "acmst_obj": {
                 "checkbookfacility": serviceR.CHEQUE_BOOK ? "Y" : "N",
                 "schemecode": Number(depositR.SCHEME_CODE),
-                "MINBALCTG": Number(depositR.MINIMUM_BALANCE_CATEGORY),
+                "minbalctg": Number(depositR.MINIMUM_BALANCE_CATEGORY),
                 "acctitle": `${personalR.LAST_NAME} ${personalR.FIRST_NAME} ${personalR.MIDDLE_NAME}`,
 
                 "jointacc": "N",
@@ -599,7 +599,9 @@ exports.onBoardCustomer = async (req, res) => {
 
                 "accopendt": "31-12-2026",//generateNewDate(),
 
-                "opnormdf": "A"
+                "opnormdf": "A",
+                "accspecctg": (personalR.SPECIAL_CATEGORY),
+                "nominee_type": nomineeR.NOMINATION_TYPE == "Simultaneous" ? "ST" : "SC",
             },
             "accdtl_obj": {
                 "schemecode": Number(depositR.SCHEME_CODE),
@@ -637,15 +639,15 @@ exports.onBoardCustomer = async (req, res) => {
                 "and_relation": Relation(nominee.RELATION),
                 "and_dtofnom": generateNewDate(false),
                 "and_dtofbirth": convertDate(nominee.DOB),
-                "nominee_type": nominee.NOMINATION_TYPE == "Simultaneous" ? "ST" : "SC",
                 "seq_no": index + 1,
                 "and_cancel": "N",
-                "and_percentage": nominee.SHARE_PERCENTAGE || 100,
+                "and_percentage": nominee.SHARE_PERCENTAGE == 0 ? 100 : nominee.SHARE_PERCENTAGE,
                 "and_acopn_brncd": branchCode,
                 "and_acopened_atbrn": branchCode,
                 "brncode": branchCode,
                 "bankcode": 1,
                 "and_minority": (nominee.IS_MINOR == 1 || nominee.IS_MINOR === true || nominee.IS_MINOR === 'Y' || nominee.IS_MINOR === 'true') ? 'Y' : 'N',
+                "guardian_name": (nominee.APONITED_NAME),
                 "and_entby": makerUserName,
                 "and_authby": verifierUserName,
                 "and_authdt": generateNewDate(false),
@@ -1200,7 +1202,7 @@ async function getDocument(NAME, arr) {
 
             let res = await fs.readFile(pathD, { encoding: 'utf-8' });
 
-            res = res.replace("data:image/jpeg;base64,", '');
+            res = res.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/i, '');
             return res;
         } catch (e) {
             console.error(`Error reading document file ${filelink}:`, e.message);
@@ -1506,26 +1508,139 @@ exports.getMasters = async (req, res) => {
 
 }
 
+const RELATION_LABELS = {
+    'A': 'Father',
+    'B': 'Mother',
+    'C': 'Brother',
+    'D': 'Sister',
+    'E': 'Son',
+    'F': 'Daughter',
+    'G': 'Husband',
+    'H': 'Wife',
+    'I': 'Grand Father',
+    'J': 'Grand Mother',
+    'K': 'Aunty',
+    'L': 'Cousin',
+    'M': 'Daughter in law',
+    'N': 'Father in law',
+    'O': 'Friend',
+    'P': 'Grand Daughter',
+    'Q': 'Grand Son',
+    'R': 'Mother in law',
+    'S': 'Nephew',
+    'T': 'Uncle',
+    'U': 'Sister in law',
+    'V': 'Other'
+};
+
+/**
+ * Maps a nominee relation code ('A'-'V') stored in the DB to its CBS label.
+ */
 function Relation(code) {
-    let valid_codes = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+    if (!code) return '';
+    const key = String(code).trim().toUpperCase();
+    return RELATION_LABELS[key] || '';
+}
 
-    if (!valid_codes.includes(code)) {
-        return '';
+function cleanCbsVal(val) {
+    if (val === undefined || val === null) return '';
+    const str = String(val).trim();
+    if (!str || str.toLowerCase() === 'null' || str.toLowerCase() === 'undefined') return '';
+    return str;
+}
+
+function normalizeCbsImageDataUrl(raw) {
+    const val = cleanCbsVal(raw);
+    if (!val || val.length < 32) return '';
+    if (/^data:image\/[a-zA-Z0-9+.-]+;base64,/i.test(val)) {
+        return val;
+    }
+    const cleaned = val.replace(/\s+/g, '');
+    const mime = cleaned.startsWith('iVBOR') ? 'image/png' : 'image/jpeg';
+    return `data:${mime};base64,${cleaned}`;
+}
+
+async function resolveMasterId(table, conditions) {
+    try {
+        await ensureConnection();
+        const clauses = [];
+        const params = [];
+        for (const [col, val] of conditions) {
+            const clean = cleanCbsVal(val);
+            if (!clean) return null;
+            clauses.push(`TRIM(${col}) = ?`);
+            params.push(clean);
+        }
+        if (clauses.length === 0) return null;
+        const q = `SELECT ID FROM ${table} WHERE ${clauses.join(' AND ')} LIMIT 1`;
+        const [rows] = await connection.execute(q, params);
+        return rows.length > 0 ? Number(rows[0].ID) : null;
+    } catch (e) {
+        console.error(`Error resolving master ID from ${table}:`, e.message);
+        return null;
+    }
+}
+
+async function resolveAddressFromCBS(addrObj) {
+    if (!addrObj || typeof addrObj !== 'object') return null;
+
+    const stateCode = cleanCbsVal(addrObj.STATEID);
+    const distCode = cleanCbsVal(addrObj.DISTRICTID);
+    const talukaCode = cleanCbsVal(addrObj.TALUKAID);
+    const cityCode = cleanCbsVal(addrObj.CITYID);
+    const areaCode = cleanCbsVal(addrObj.AREAID);
+
+    const pincode = cleanCbsVal(addrObj.PINCODE);
+
+    const stateId = stateCode ? await resolveMasterId('state_master', [['STATEID', stateCode]]) : null;
+    const districtId = distCode ? await resolveMasterId('district_master', [['STATEID', stateCode], ['DISTRICTID', distCode]]) : null;
+    const talukaId = talukaCode ? await resolveMasterId('taluka_master', [['STATEID', stateCode], ['DISTRICTID', distCode], ['TALUKAID', talukaCode]]) : null;
+
+    let cityId = cityCode ? await resolveMasterId('city_master', [['STATEID', stateCode], ['DISTRICTID', distCode], ['TALUKAID', talukaCode], ['CITYID', cityCode]]) : null;
+    if (!cityId && cityCode) {
+        cityId = await resolveMasterId('city_master', [['STATEID', stateCode], ['DISTRICTID', distCode], ['CITYID', cityCode]]);
     }
 
-    optionList = {
-        'A': 'Father',
-        'B': 'Mother',
-        'C': 'Brother',
-        'D': 'Sister',
-        'E': 'Son',
-        'F': 'Daughter',
-        'G': 'Husband',
-        'H': 'Wife'
+    let areaId = areaCode ? await resolveMasterId('address_master', [['STATEID', stateCode], ['DISTRICTID', distCode], ['TALUKAID', talukaCode], ['CITYID', cityCode], ['AREAID', areaCode]]) : null;
+    if (!areaId && areaCode && pincode) {
+        areaId = await resolveMasterId('address_master', [['STATEID', stateCode], ['DISTRICTID', distCode], ['AREA_PINCODE', pincode], ['AREAID', areaCode]]);
+    }
+    if (!areaId && areaCode && cityCode) {
+        areaId = await resolveMasterId('address_master', [['STATEID', stateCode], ['DISTRICTID', distCode], ['CITYID', cityCode], ['AREAID', areaCode]]);
+    }
+    if (!areaId && areaCode && pincode) {
+        areaId = await resolveMasterId('address_master', [['AREA_PINCODE', pincode], ['AREAID', areaCode]]);
     }
 
-    return optionList[code];
+    const addrParts = [];
+    for (const part of [addrObj.FLATPLOTNO, addrObj.FLOORNO, addrObj.APARTMENTBUILDING, addrObj.STREETNAME]) {
+        const v = cleanCbsVal(part);
+        if (v && !addrParts.includes(v)) addrParts.push(v);
+    }
+    const line1 = cleanCbsVal(addrObj.ADDRESSLINE1);
+    const landmarkRaw = cleanCbsVal(addrObj.LANDMARK);
 
+    let addressLine = addrParts.join(', ');
+    if (!addressLine && line1) {
+        addressLine = line1;
+    }
+
+    const landmarkParts = [];
+    if (line1 && line1 !== addressLine) landmarkParts.push(line1);
+    if (landmarkRaw && !landmarkParts.includes(landmarkRaw)) landmarkParts.push(landmarkRaw);
+
+    return {
+        ADDRESSTYPE: cleanCbsVal(addrObj.ADDRESSTYPE).toUpperCase(),
+        STATE: stateId,
+        DISTRICT: districtId,
+        TALUKA: talukaId,
+        CITY: cityId,
+        AREA: areaId,
+        PINCODE: cleanCbsVal(addrObj.PINCODE),
+        ADDRESS: addressLine,
+        LANDMARK: landmarkParts.join(', '),
+        EMAILID: cleanCbsVal(addrObj.EMAILID || addrObj.EMAIL)
+    };
 }
 
 exports.getCustomer = async (req, res) => {
@@ -1573,33 +1688,122 @@ exports.getCustomer = async (req, res) => {
             });
         }
 
+        const cd = customerData['Customer Details'] || {};
+        const kyc = customerData['KYC Details'] || {};
+        const rawAddrs = Array.isArray(customerData['Address Details'])
+            ? customerData['Address Details']
+            : (customerData['Address Details'] ? [customerData['Address Details']] : []);
+
+        const resolvedAddresses = {};
+        let addrEmail = '';
+        for (const rawAddr of rawAddrs) {
+            const resolved = await resolveAddressFromCBS(rawAddr);
+            if (resolved) {
+                const typeKey = resolved.ADDRESSTYPE || 'P';
+                if (!resolvedAddresses[typeKey]) {
+                    resolvedAddresses[typeKey] = resolved;
+                }
+                if (!addrEmail && resolved.EMAILID) {
+                    addrEmail = resolved.EMAILID;
+                }
+            }
+        }
+
+        const kycImages = {};
+        const photoImg = normalizeCbsImageDataUrl(kyc.KCD_PHOTO || kyc.PHOTO_IMAGE || customerData.PHOTO_IMAGE || cd.KCD_PHOTO || cd.PHOTO_IMAGE);
+        const idDocImg = normalizeCbsImageDataUrl(kyc.KCD_IDDOCIMAGE || customerData.KCD_IDDOCIMAGE || cd.KCD_IDDOCIMAGE);
+        const addDocImg = normalizeCbsImageDataUrl(kyc.KCD_ADDDOCIMAGE || customerData.KCD_ADDDOCIMAGE || cd.KCD_ADDDOCIMAGE);
+        const signImg = normalizeCbsImageDataUrl(kyc.SIGN_IMAGE || customerData.SIGN_IMAGE || cd.SIGN_IMAGE || kyc.KCD_SIGN || kyc.KCD_SIGNIMAGE || kyc.SIGNATURE_IMAGE || kyc.SIGNIMAGE || cd.KCD_SIGN || cd.SIGNATURE_IMAGE);
+        if (photoImg) kycImages.PHOTO = photoImg;
+        if (idDocImg) kycImages.ID_PROOF_IMAGE = idDocImg;
+        if (addDocImg) kycImages.ADDRESS_PROOF_IMAGE = addDocImg;
+        if (signImg) {
+            kycImages.SIGN_IMAGE = signImg;
+            kycImages.SIGNATURE_IMAGE = signImg;
+        }
+
+        const permAddr = resolvedAddresses['P'] || {};
+        const currAddr = resolvedAddresses['C'] || resolvedAddresses['R'] || resolvedAddresses['P'] || {};
+        const offAddr = resolvedAddresses['O'] || {};
 
         let res_body = {
-            CUSTOMER_ID: customerData['Customer Details'].CUSTOMERID,
-            CUSTUIN: customerData['Customer Details'].CUSTUIN,
-            FIRST_NAME: customerData['Customer Details'].FIRSTNAME,
-            MIDDLE_NAME: customerData['Customer Details'].MIDDLENAME,
-            LAST_NAME: customerData['Customer Details'].LASTNAME,
-            // RISKCAT: '',
-            MOBILE: customerData['Customer Details'].REG_MOBILENO,
-            // OCCUPATION: '',
-            // ID_PROOF: '',
-            // ID_PROOF_NUMBER: '',
-            // ADDRESS_PROOF: '',
-            // ADDRESS_PROOF_NUMBER: '',
-            PAN: customerData['Customer Details'].PANNO,
-            // TITLE: customerData['Customer Details'].TITLE,
-            BIRTHDATE: customerData['Customer Details'].BIRTHDATE,
-            GENDER: customerData['Customer Details'].GENDER,
+            CUSTOMER_ID: cd.CUSTOMERID,
+            CUSTUIN: cd.CUSTUIN,
+            FIRST_NAME: cd.FIRSTNAME,
+            MIDDLE_NAME: cd.MIDDLENAME,
+            LAST_NAME: cd.LASTNAME,
+            MOBILE: cd.REG_MOBILENO,
+            EMAIL_ID: cleanCbsVal(cd.REG_EMAILID || cd.EMAILID || cd.EMAIL || addrEmail),
+            PAN: cd.PANNO,
+            TITLE: cd.TITLE,
+            BIRTHDATE: cd.BIRTHDATE,
+            GENDER: cd.GENDER,
+            MINOR: cd.MINOR,
+            ANNUAL_INCOME: cleanCbsVal(cd.ANNUALINCOME),
+            SMS_SUBSCRIPTION: cleanCbsVal(cd.SMSSUBSCRIPTION),
 
-            ALREADY_EXIST: customerData['Having individual account']
+            RISKCAT: cleanCbsVal(cd.RISKCAT),
+            OCCUPATION: cleanCbsVal(cd.OCCUPATIONID),
+            SPECIAL_CATEGORY: cleanCbsVal(cd.SPECIALCAT || cd.SPLCAT),
+            RELIGION: cleanCbsVal(cd.RELIGION),
+            CASTE: cleanCbsVal(cd.CASTE),
+            MARITAL_STATUS: cleanCbsVal(cd.MARITALSTATUS),
 
-            // STATE: '',
-            // DISTRICT: '',
-            // TALUKA: '',
-            // CITY: '',
-            // AREA: '',
-            // PINCODE: ''
+            FATHER_OR_SPOUSE: cleanCbsVal(cd.FATHERSPOUSE),
+            F_OR_H_FIRST_NAME: cleanCbsVal(cd.FATHERFNM),
+            F_OR_H_MIDDLE_NAME: cleanCbsVal(cd.FATHERMNM),
+            F_OR_H_LAST_NAME: cleanCbsVal(cd.FATHERLNM),
+            FATHER_TITLE: cleanCbsVal(cd.FATHERTITLE),
+
+            MOTHERS_NAME: cleanCbsVal(cd.MOTHERFNAME),
+            MOTHERS_MIDDLE_NAME: cleanCbsVal(cd.MOTHERMNAME),
+            MOTHERS_LAST_NAME: cleanCbsVal(cd.MOTHERLNAME),
+            MOTHER_TITLE: cleanCbsVal(cd.MOTHERTITLE),
+
+            ID_PROOF: cleanCbsVal(cd.IDTPROOFID || kyc.KCD_IDPROOF),
+            ID_PROOF_NUMBER: cleanCbsVal(cd.IDTPROOFIDNO || kyc.KCD_IDIDNO),
+            ADDRESS_PROOF: cleanCbsVal(cd.PROOFDETAILSID || kyc.KCD_ADDPROFF),
+            ADDRESS_PROOF_NUMBER: cleanCbsVal(cd.ADDPROOFIDNO || kyc.KCD_ADDIDNO),
+
+            DOCUMENTS_AUTHORITY: cleanCbsVal(cd.IDDOCISSUAUTH),
+            DOCUMENTS_ISSUE_PLACE: cleanCbsVal(cd.ISSUIDDOCPLACE),
+
+            ALREADY_EXIST: customerData['Having individual account'] ?? customerData['Having individual account:'],
+
+            ADDRESSES: resolvedAddresses,
+
+            // Flat Permanent Address fields (resolved to local master primary IDs)
+            PERMANENT_STATE: permAddr.STATE ?? null,
+            PERMANENT_DISTRICT: permAddr.DISTRICT ?? null,
+            PERMANENT_TALUKA: permAddr.TALUKA ?? null,
+            PERMANENT_CITY: permAddr.CITY ?? null,
+            PERMANENT_AREA: permAddr.AREA ?? null,
+            PERMANENT_PINCODE: permAddr.PINCODE || '',
+            PERMANENT_ADDRESS: permAddr.ADDRESS || '',
+            PERMANENT_LANDMARK: permAddr.LANDMARK || '',
+
+            // Flat Current Address fields (resolved to local master primary IDs)
+            CURRENT_STATE: currAddr.STATE ?? null,
+            CURRENT_DISTRICT: currAddr.DISTRICT ?? null,
+            CURRENT_TALUKA: currAddr.TALUKA ?? null,
+            CURRENT_CITY: currAddr.CITY ?? null,
+            CURRENT_AREA: currAddr.AREA ?? null,
+            CURRENT_PINCODE: currAddr.PINCODE || '',
+            CURRENT_ADDRESS: currAddr.ADDRESS || '',
+            CURRENT_LANDMARK: currAddr.LANDMARK || '',
+
+            // Flat Office Address fields (resolved to local master primary IDs)
+            OFFICE_STATE: offAddr.STATE ?? null,
+            OFFICE_DISTRICT: offAddr.DISTRICT ?? null,
+            OFFICE_TALUKA: offAddr.TALUKA ?? null,
+            OFFICE_CITY: offAddr.CITY ?? null,
+            OFFICE_AREA: offAddr.AREA ?? null,
+            OFFICE_PINCODE: offAddr.PINCODE || '',
+            OFFICE_ADDRESS: offAddr.ADDRESS || '',
+            OFFICE_LANDMARK: offAddr.LANDMARK || '',
+
+            SIGN_IMAGE: signImg,
+            KYC_IMAGES: kycImages
         }
 
         if (customerData) {

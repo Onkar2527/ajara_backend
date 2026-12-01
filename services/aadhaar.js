@@ -95,76 +95,87 @@ exports.create = async (req, res) => {
 
 exports.get = async (req, res) => {
     const supportKey = req.headers['supportkey'];
-    let q = ``;
-    if (req.body.AADHAAR_NUMBER) {
-        q = `select * from aadhaar_verified_list where APPLICANT_NO = ${req.body.APPLICANT_NO} AND AADHAAR_NUMBER = ${req.body.AADHAAR_NUMBER} `;
-    } else {
-        q = `select * from aadhaar_verified_list where 0`;
-    }
+        const applicantNo = req.body.APPLICANT_NO;
+        const rawAadhaar = req.body.AADHAAR_NUMBER !== undefined && req.body.AADHAAR_NUMBER !== null
+            ? String(req.body.AADHAAR_NUMBER).trim()
+            : '';
 
-    try {
-        const results = await db.executeQuery(q, supportKey);
-        if (results.length > 0) {
-            const resultAdress = await db.executeQuery(`select * from aadhaar_address where ID = ${results[0].ADDRESS_ID}`, supportKey);
-            results[0].ADDRESS_ID = resultAdress;
-            res.send({
+        if (!rawAadhaar || !/^\d{12}$/.test(rawAadhaar)) {
+            return res.send({
                 "code": 200,
                 "message": "OK",
-                "data": results
-            });
-        } else {
-            res.status(400).send({
-                "code": 400,
-                "message": "Something went wrong"
+                "data": []
             });
         }
+
+        const q = `select * from aadhaar_verified_list where APPLICANT_NO = ? AND AADHAAR_NUMBER = ? ORDER BY ID DESC LIMIT 1`;
+
+        try {
+            const results = await db.executeQueryData(q, [applicantNo, rawAadhaar], supportKey);
+            if (results.length > 0) {
+                const resultAdress = results[0].ADDRESS_ID
+                    ? await db.executeQueryData(`select * from aadhaar_address where ID = ?`, [results[0].ADDRESS_ID], supportKey)
+                    : [];
+                results[0].ADDRESS_ID = resultAdress;
+                res.send({
+                    "code": 200,
+                    "message": "OK",
+                    "data": results
+                });
+            } else {
+            res.send({
+                        "code": 200,
+                        "message": "OK",
+                        "data": []
+                    });
+                }
     } catch (error) {
-        console.log("err", error);
-        res.status(400).send({
-            "code": 400,
-            "message": "Failed to get Aadhaar details"
-        });
-    }
-};
+                console.log("err", error);
+                res.status(400).send({
+                    "code": 400,
+                    "message": "Failed to get Aadhaar details"
+                });
+            }
+        };
 
-exports.update = async (req, res) => {
-    let data = reqData(req)
-    let ID = req.body.ID;
-    let supportKey = req.headers['supportKey']
-    var setData = "";
-    var recordData = [];
+        exports.update = async (req, res) => {
+            let data = reqData(req)
+            let ID = req.body.ID;
+            let supportKey = req.headers['supportKey']
+            var setData = "";
+            var recordData = [];
 
 
-    Object.keys(data).forEach(key => {
-        setData += `${key} ,`;
-        recordData.push(data[key]);
-    });
+            Object.keys(data).forEach(key => {
+                setData += `${key} ,`;
+                recordData.push(data[key]);
+            });
 
-    let address_result;
+            let address_result;
 
-    try {
-        if (!data.ADDRESS_ID[0].ID) {
-            address_result = await db.executeQueryData(`insert into aadhaar_address set ?`, data.ADDRESS_ID, supportKey);
-            data.ADDRESS_ID = address_result.insertId;
+            try {
+                if (!data.ADDRESS_ID[0].ID) {
+                    address_result = await db.executeQueryData(`insert into aadhaar_address set ?`, data.ADDRESS_ID, supportKey);
+                    data.ADDRESS_ID = address_result.insertId;
+                }
+                else {
+                    await db.executeQueryData(`update aadhaar_address set ? where ID = ?`, [data.ADDRESS_ID[0], data.ADDRESS_ID[0].ID], supportKey);
+                    data.ADDRESS_ID = data.ADDRESS_ID[0].ID;
+                }
+
+                await db.executeQueryData(`update aadhaar_verified_list set ? where ID = ?`, [data, ID], supportKey);
+
+
+                res.send({
+                    "code": 200
+                })
+            }
+            catch (error) {
+                console.log(error);
+                res.send({
+                    "code": 400,
+                    "message": "Failed to update aadhaar info"
+                })
+            }
+
         }
-        else {
-            await db.executeQueryData(`update aadhaar_address set ? where ID = ?`, [data.ADDRESS_ID[0], data.ADDRESS_ID[0].ID], supportKey);
-            data.ADDRESS_ID = data.ADDRESS_ID[0].ID;
-        }
-
-        await db.executeQueryData(`update aadhaar_verified_list set ? where ID = ?`, [data, ID], supportKey);
-
-
-        res.send({
-            "code": 200
-        })
-    }
-    catch (error) {
-        console.log(error);
-        res.send({
-            "code": 400,
-            "message": "Failed to update aadhaar info"
-        })
-    }
-
-}
