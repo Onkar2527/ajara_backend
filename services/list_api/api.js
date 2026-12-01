@@ -498,100 +498,40 @@ exports.onBoardCustomer = async (req, res) => {
             },
             "acopn_hdr_obj": null,
             "acopn_tlr_obj": null,
-            "addobj_P": {
-                "addresstype": "P",
-                "emailid": personalR.EMAIL_ID,
-                "countryid": 356, //constant
-                "stateid": await getStateCode(personalR.PERMANENT_STATE),
-                "districtid": await getDistCode(personalR.PERMANENT_DISTRICT),
-                "talukaid": await getTalukaCode(personalR.PERMANENT_TALUKA),
-                "cityid": await getCityCode(personalR.PERMANENT_CITY),
-                "areaid": await getAreaCode(personalR.PERMANENT_AREA),
-                //"mobile": isMinorAccount ? (personalR.MOBILE_NUMBER || "") : (personalR.MOBILE_NUMBER || ""),
-                "pincode": isMinorAccount ? (personalR.PERMANENT_PINCODE || "") : (personalR.PERMANENT_PINCODE || ""),
-                "regionid": 1,
-                // "sequenceno": 1,
-                "bankcode": 1,
-                "brncode": await getBranchFromCBS(basicR.CREATED_BRANCH_ID),
-                "entrystatus": "F",
-                "entryuser": await getUserNameByID(basicR.MAKER_USER_ID),
-                "verifiedby": await getUserNameByID(basicR.CHACKER_USER_ID),
-                "authuser": await getUserNameByID(basicR.VERIFIER_USER_ID),
-                "addressline1": personalR.PERMANENT_LANDMARK || "",
-                "apartmentbuilding": personalR.PERMANENT_ADDRESS || "",
+            "addobj_P": await buildAddress(personalR, basicR, {
+                prefix: "PERMANENT",
+                addresstype: "P",
+                pincode: personalR.PERMANENT_PINCODE || "",
+                includeEmail: true,
+                includeEntryStatus: true
+            }),
+            "addobj_C": await buildAddress(personalR, basicR, {
+                prefix: "CURRENT",
+                addresstype: "C",
+                pincode: personalR.CURRENT_PINCODE || personalR.PERMANENT_PINCODE || ""
+            }),
 
-            },
-            "addobj_C": {
-                "addresstype": "C",
-                "countryid": 356,
-                "stateid": await getStateCode(personalR.CURRENT_STATE),
-                "districtid": await getDistCode(personalR.CURRENT_DISTRICT),
-                "talukaid": await getTalukaCode(personalR.CURRENT_TALUKA),
-                "cityid": await getCityCode(personalR.CURRENT_CITY),
-                "areaid": await getAreaCode(personalR.CURRENT_AREA),
-                "regionid": 1,
-                //"mobile": isMinorAccount ? (personalR.MOBILE_NUMBER || "") : (personalR.MOBILE_NUMBER || ""),
-                "pincode": isMinorAccount ? (personalR.PERMANENT_PINCODE || "") : (personalR.PERMANENT_PINCODE || ""),
-                // "sequenceno": 1,
-                "bankcode": 1,
-                "brncode": await getBranchFromCBS(basicR.CREATED_BRANCH_ID),
-                "entryuser": await getUserNameByID(basicR.MAKER_USER_ID),
-                "verifiedby": await getUserNameByID(basicR.CHACKER_USER_ID),
-                "authuser": await getUserNameByID(basicR.VERIFIER_USER_ID),
-                "addressline1": personalR.CURRENT_LANDMARK || "",
-                "apartmentbuilding": personalR.CURRENT_ADDRESS || ""
-            },
-
-            "addobj_O": await buildOfficeAddress(personalR, basicR, {
-                // mobile: personalR.MOBILE_NUMBER || "",
+            "addobj_O": await buildAddress(personalR, basicR, {
+                prefix: "OFFICE",
+                addresstype: "O",
                 pincode: personalR.OFFICE_PINCODE || personalR.PERMANENT_PINCODE || ""
-            }
-            ),
-            "addobjgur_P": (!isMinorAccount || !guardianR || !guardianR["APPLICANTS_DATA"] || guardianR["APPLICANTS_DATA"].IS_OLD_CUSTOMER == true) ? null : { // Updated to use robust isMinorAccount variable
-                "addresstype": "P",
-                "emailid": guardianR.EMAIL_ID,
-                "countryid": 356, //constant
-                "stateid": await getStateCode(guardianR.PERMANENT_STATE),
-                "districtid": await getDistCode(guardianR.PERMANENT_DISTRICT),
-                "talukaid": await getTalukaCode(guardianR.PERMANENT_TALUKA),
-                "cityid": await getCityCode(guardianR.PERMANENT_CITY),
-                "areaid": await getAreaCode(guardianR.PERMANENT_AREA),
-                //"mobile": isMinorAccount ? (guardianR ? guardianR.MOBILE_NUMBER || "" : "") : Number(guardianR ? guardianR.MOBILE_NUMBER || "" : ""),
-                "pincode": isMinorAccount ? (guardianR.PERMANENT_PINCODE) : Number(guardianR.PERMANENT_PINCODE),
-                "regionid": 1,
-                // "sequenceno": 1,
-                "bankcode": 1,
-                "brncode": await getBranchFromCBS(basicR.CREATED_BRANCH_ID),
-                "entrystatus": "F",
-                "entryuser": await getUserNameByID(basicR.MAKER_USER_ID),
-                "verifiedby": await getUserNameByID(basicR.CHACKER_USER_ID),
-                "authuser": await getUserNameByID(basicR.VERIFIER_USER_ID),
-                "addressline1": guardianR.PERMANENT_LANDMARK || "",
-                "apartmentbuilding": guardianR.PERMANENT_ADDRESS || ""
-            },
-            "addobjgur_C": (!isMinorAccount || !guardianR || !guardianR["APPLICANTS_DATA"] || guardianR["APPLICANTS_DATA"].IS_OLD_CUSTOMER == true) ? null : {
-                "addresstype": "C",
-                "countryid": 356,
-                "stateid": await getStateCode(guardianR.CURRENT_STATE),
-                "districtid": await getDistCode(guardianR.CURRENT_DISTRICT),
-                "talukaid": await getTalukaCode(guardianR.CURRENT_TALUKA),
-                "cityid": await getCityCode(guardianR.CURRENT_CITY),
-                "areaid": await getAreaCode(guardianR.CURRENT_AREA),
-                "regionid": 1,
-                // "mobile": isMinorAccount ? (guardianR ? guardianR.MOBILE_NUMBER || "" : "") : Number(guardianR ? guardianR.MOBILE_NUMBER || "" : ""),
-                "pincode": isMinorAccount ? (guardianR.PERMANENT_PINCODE) : Number(guardianR.PERMANENT_PINCODE),
-                // "sequenceno": 1,
-                "bankcode": 1,
-                "brncode": await getBranchFromCBS(basicR.CREATED_BRANCH_ID),
-                "entryuser": await getUserNameByID(basicR.MAKER_USER_ID),
-                "verifiedby": await getUserNameByID(basicR.CHACKER_USER_ID),
-                "authuser": await getUserNameByID(basicR.VERIFIER_USER_ID),
-                "addressline1": guardianR.CURRENT_LANDMARK || "",
-                "apartmentbuilding": guardianR.CURRENT_ADDRESS || ""
-            },
+            }),
+            "addobjgur_P": (!isMinorAccount || !guardianR || !guardianR["APPLICANTS_DATA"] || guardianR["APPLICANTS_DATA"].IS_OLD_CUSTOMER == true) ? null : await buildAddress(guardianR, basicR, {
+                prefix: "PERMANENT",
+                addresstype: "P",
+                pincode: isMinorAccount ? (guardianR.PERMANENT_PINCODE) : Number(guardianR.PERMANENT_PINCODE),
+                includeEmail: true,
+                includeEntryStatus: true
+            }),
+            "addobjgur_C": (!isMinorAccount || !guardianR || !guardianR["APPLICANTS_DATA"] || guardianR["APPLICANTS_DATA"].IS_OLD_CUSTOMER == true) ? null : await buildAddress(guardianR, basicR, {
+                prefix: "CURRENT",
+                addresstype: "C",
+                pincode: isMinorAccount ? (guardianR.CURRENT_PINCODE || guardianR.PERMANENT_PINCODE) : Number(guardianR.CURRENT_PINCODE || guardianR.PERMANENT_PINCODE)
+            }),
 
-            "addobjgur_O": (!isMinorAccount || !guardianR || !guardianR["APPLICANTS_DATA"] || guardianR["APPLICANTS_DATA"].IS_OLD_CUSTOMER == true) ? null : await buildOfficeAddress(guardianR, basicR, {
-                //mobile: isMinorAccount ? (guardianR ? guardianR.MOBILE_NUMBER || "" : "") : Number(guardianR ? guardianR.MOBILE_NUMBER || "" : ""),
+            "addobjgur_O": (!isMinorAccount || !guardianR || !guardianR["APPLICANTS_DATA"] || guardianR["APPLICANTS_DATA"].IS_OLD_CUSTOMER == true) ? null : await buildAddress(guardianR, basicR, {
+                prefix: "OFFICE",
+                addresstype: "O",
                 pincode: isMinorAccount ? (guardianR.OFFICE_PINCODE || guardianR.PERMANENT_PINCODE) : Number(guardianR.OFFICE_PINCODE || guardianR.PERMANENT_PINCODE)
             }),
             "kyccomobj": {
@@ -696,7 +636,7 @@ exports.onBoardCustomer = async (req, res) => {
                 "and_nominaddrs": nominee.NOMINEE_ADDRESS,
                 "and_relation": Relation(nominee.RELATION),
                 "and_dtofnom": generateNewDate(false),
-                "and_dtofbirth": convertDate(nominee.NOMINEE_DOB),
+                "and_dtofbirth": convertDate(nominee.DOB),
                 "nominee_type": nominee.NOMINATION_TYPE == "Simultaneous" ? "ST" : "SC",
                 "seq_no": index + 1,
                 "and_cancel": "N",
@@ -994,51 +934,21 @@ where per.APPLICANT_NO != 1 and per.APPLICANT_ID = ${basic_details.ID}
             cust["customerid"] = String(custId).trim();
         }
 
-        const p_add = {
-            "addresstype": "P",
-            "emailid": customer.EMAIL_ID,
-            "countryid": 356, //constant
-            "stateid": await getStateCode(customer.PERMANENT_STATE),
-            "districtid": await getDistCode(customer.PERMANENT_DISTRICT),
-            "talukaid": await getTalukaCode(customer.PERMANENT_TALUKA),
-            "cityid": await getCityCode(customer.PERMANENT_CITY),
-            "areaid": await getAreaCode(customer.PERMANENT_AREA),
-            //"mobile": (customer.MOBILE_NUMBER || ""),
-            "pincode": Number(customer.PERMANENT_PINCODE || ""),
-            "regionid": 1,
-            // "sequenceno": 1,
-            "bankcode": 1,
-            "brncode": await getBranchFromCBS(basic_details.CREATED_BRANCH_ID),
-            "entrystatus": "F",
-            "entryuser": await getUserNameByID(basic_details.MAKER_USER_ID),
-            "verifiedby": await getUserNameByID(basic_details.CHACKER_USER_ID),
-            "authuser": await getUserNameByID(basic_details.VERIFIER_USER_ID),
-            "addressline1": customer.PERMANENT_LANDMARK || "",
-            "apartmentbuilding": customer.PERMANENT_ADDRESS || "",
-            "jhsr": (customer.APPLICANT_NO - 1)
-        }
+        const p_add = await buildAddress(customer, basic_details, {
+            prefix: "PERMANENT",
+            addresstype: "P",
+            pincode: Number(customer.PERMANENT_PINCODE || ""),
+            includeEmail: true,
+            includeEntryStatus: true,
+            jhsr: (customer.APPLICANT_NO - 1)
+        });
 
-        const c_add = {
-            "addresstype": "C",
-            "countryid": 356,
-            "stateid": await getStateCode(customer.CURRENT_STATE),
-            "districtid": await getDistCode(customer.CURRENT_DISTRICT),
-            "talukaid": await getTalukaCode(customer.CURRENT_TALUKA),
-            "cityid": await getCityCode(customer.CURRENT_CITY),
-            "areaid": await getAreaCode(customer.CURRENT_AREA),
-            "regionid": 1,
-            //"mobile": (customer.MOBILE_NUMBER || ""),
-            "pincode": Number(customer.CURRENT_PINCODE || ""),
-            // "sequenceno": 1,
-            "bankcode": 1,
-            "brncode": await getBranchFromCBS(basic_details.CREATED_BRANCH_ID),
-            "entryuser": await getUserNameByID(basic_details.MAKER_USER_ID),
-            "verifiedby": await getUserNameByID(basic_details.CHACKER_USER_ID),
-            "authuser": await getUserNameByID(basic_details.VERIFIER_USER_ID),
-            "addressline1": customer.CURRENT_LANDMARK || "",
-            "apartmentbuilding": customer.CURRENT_ADDRESS || "",
-            "jhsr": (customer.APPLICANT_NO - 1)
-        }
+        const c_add = await buildAddress(customer, basic_details, {
+            prefix: "CURRENT",
+            addresstype: "C",
+            pincode: Number(customer.CURRENT_PINCODE || ""),
+            jhsr: (customer.APPLICANT_NO - 1)
+        });
 
         const kyc_1 = {
             "kcc_status": "F",
@@ -1073,8 +983,8 @@ where per.APPLICANT_NO != 1 and per.APPLICANT_ID = ${basic_details.ID}
         } : null;
 
         obj['custobj_join'].push(cust);
-        obj['custadd_join_P_obj'].push(p_add);
-        obj['custadd_join_C_obj'].push(c_add);
+        if (p_add) obj['custadd_join_P_obj'].push(p_add);
+        if (c_add) obj['custadd_join_C_obj'].push(c_add);
         obj['kyc1_join_input'].push(kyc_1);
         obj['kyc2_join_input'].push(kyc_2);
         if (imp_join) {
@@ -1207,51 +1117,21 @@ where per.APPLICANT_NO != 1 and per.APPLICANT_ID = ${basic_details.ID}
             cust["customerid"] = String(custIdConst).trim();
         }
 
-        const p_add = {
-            "addresstype": "P",
-            "emailid": customer.EMAIL_ID,
-            "countryid": 356, //constant
-            "stateid": await getStateCode(customer.PERMANENT_STATE),
-            "districtid": await getDistCode(customer.PERMANENT_DISTRICT),
-            "talukaid": await getTalukaCode(customer.PERMANENT_TALUKA),
-            "cityid": await getCityCode(customer.PERMANENT_CITY),
-            "areaid": await getAreaCode(customer.PERMANENT_AREA),
-            //"mobile": (customer.MOBILE_NUMBER || ""),
-            "pincode": customer.PERMANENT_PINCODE,
-            "regionid": 1,
-            // "sequenceno": 1,
-            "bankcode": 1,
-            "brncode": await getBranchFromCBS(basic_details.CREATED_BRANCH_ID),
-            "entrystatus": "F",
-            "entryuser": await getUserNameByID(basic_details.MAKER_USER_ID),
-            "verifiedby": await getUserNameByID(basic_details.CHACKER_USER_ID),
-            "authuser": await getUserNameByID(basic_details.VERIFIER_USER_ID),
-            "addressline1": customer.PERMANENT_LANDMARK || "",
-            "apartmentbuilding": customer.PERMANENT_ADDRESS || "",
-            "jhsr": (customer.APPLICANT_NO - 1)
-        }
+        const p_add = await buildAddress(customer, basic_details, {
+            prefix: "PERMANENT",
+            addresstype: "P",
+            pincode: customer.PERMANENT_PINCODE,
+            includeEmail: true,
+            includeEntryStatus: true,
+            jhsr: (customer.APPLICANT_NO - 1)
+        });
 
-        const c_add = {
-            "addresstype": "C",
-            "countryid": 356,
-            "stateid": await getStateCode(customer.CURRENT_STATE),
-            "districtid": await getDistCode(customer.CURRENT_DISTRICT),
-            "talukaid": await getTalukaCode(customer.CURRENT_TALUKA),
-            "cityid": await getCityCode(customer.CURRENT_CITY),
-            "areaid": await getAreaCode(customer.CURRENT_AREA),
-            "regionid": 1,
-            //"mobile": (customer.MOBILE_NUMBER || ""),
-            "pincode": customer.CURRENT_PINCODE,
-            // "sequenceno": 1,
-            "bankcode": 1,
-            "brncode": await getBranchFromCBS(basic_details.CREATED_BRANCH_ID),
-            "entryuser": await getUserNameByID(basic_details.MAKER_USER_ID),
-            "verifiedby": await getUserNameByID(basic_details.CHACKER_USER_ID),
-            "authuser": await getUserNameByID(basic_details.VERIFIER_USER_ID),
-            "addressline1": customer.CURRENT_LANDMARK || "",
-            "apartmentbuilding": customer.CURRENT_ADDRESS || "",
-            "jhsr": (customer.APPLICANT_NO - 1)
-        }
+        const c_add = await buildAddress(customer, basic_details, {
+            prefix: "CURRENT",
+            addresstype: "C",
+            pincode: customer.CURRENT_PINCODE,
+            jhsr: (customer.APPLICANT_NO - 1)
+        });
 
         const kyc_1 = {
             "kcc_status": "F",
@@ -1286,8 +1166,8 @@ where per.APPLICANT_NO != 1 and per.APPLICANT_ID = ${basic_details.ID}
         } : null;
 
         obj['custobj_const'].push(cust);
-        obj['custadd_const_P_obj'].push(p_add);
-        obj['custadd_const_C_obj'].push(c_add);
+        if (p_add) obj['custadd_const_P_obj'].push(p_add);
+        if (c_add) obj['custadd_const_C_obj'].push(c_add);
         obj['kyc1_const_input'].push(kyc_1);
         obj['kyc2_const_input'].push(kyc_2);
         if (imp_const) {
@@ -1379,41 +1259,53 @@ function generateNewDate(time = true) {
     return date;
 }
 
-function hasOfficeAddress(record) {
-    if (!record) return false;
-    const isFilled = (val) => {
-        if (val === undefined || val === null) return false;
-        const str = String(val).trim();
-        return str !== '' && str.toLowerCase() !== 'null' && str.toLowerCase() !== 'undefined';
-    };
-    return isFilled(record.OFFICE_ADDRESS) || isFilled(record.OFFICE_LANDMARK);
+/**
+ * Checks whether a value is present and not an empty/placeholder string.
+ */
+function isFieldFilled(val) {
+    if (val === undefined || val === null) return false;
+    const str = String(val).trim();
+    return str !== '' && str.toLowerCase() !== 'null' && str.toLowerCase() !== 'undefined';
 }
 
 /**
- * Builds the CBS office address payload object, or returns null when no office address is filled.
+ * Checks whether an applicant or guardian record has the given address type filled.
  */
-async function buildOfficeAddress(record, basicR, { mobile, pincode }) {
-    if (!hasOfficeAddress(record)) return null;
-    return {
-        "addresstype": "O",
+function hasAddress(record, prefix) {
+    if (!record) return false;
+    return isFieldFilled(record[`${prefix}_ADDRESS`]) || isFieldFilled(record[`${prefix}_LANDMARK`]);
+}
+
+/**
+ * Builds a CBS address object (P, C, or O), or returns null when that address is not filled.
+ */
+async function buildAddress(record, basicR, { prefix, addresstype, pincode, includeEmail = false, includeEntryStatus = false, jhsr = undefined }) {
+    if (!hasAddress(record, prefix)) return null;
+    const addr = {
+        "addresstype": addresstype,
+        ...(includeEmail ? { "emailid": record.EMAIL_ID } : {}),
         "countryid": 356,
-        "stateid": await getStateCode(record.OFFICE_STATE),
-        "districtid": await getDistCode(record.OFFICE_DISTRICT),
-        "talukaid": await getTalukaCode(record.OFFICE_TALUKA),
-        "cityid": await getCityCode(record.OFFICE_CITY),
-        "areaid": await getAreaCode(record.OFFICE_AREA),
+        "stateid": await getStateCode(record[`${prefix}_STATE`]),
+        "districtid": await getDistCode(record[`${prefix}_DISTRICT`]),
+        "talukaid": await getTalukaCode(record[`${prefix}_TALUKA`]),
+        "cityid": await getCityCode(record[`${prefix}_CITY`]),
+        "areaid": await getAreaCode(record[`${prefix}_AREA`]),
         "regionid": 1,
-        // "mobile": mobile,
         "pincode": pincode,
         // "sequenceno": 1,
         "bankcode": 1,
         "brncode": await getBranchFromCBS(basicR.CREATED_BRANCH_ID),
+        ...(includeEntryStatus ? { "entrystatus": "F" } : {}),
         "entryuser": await getUserNameByID(basicR.MAKER_USER_ID),
         "verifiedby": await getUserNameByID(basicR.CHACKER_USER_ID),
         "authuser": await getUserNameByID(basicR.VERIFIER_USER_ID),
-        "addressline1": record.OFFICE_LANDMARK || "",
-        "apartmentbuilding": record.OFFICE_ADDRESS || ""
+        "addressline1": record[`${prefix}_LANDMARK`] || "",
+        "apartmentbuilding": record[`${prefix}_ADDRESS`] || ""
     };
+    if (jhsr !== undefined) {
+        addr.jhsr = jhsr;
+    }
+    return addr;
 }
 
 
