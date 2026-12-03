@@ -1542,121 +1542,6 @@ function Relation(code) {
     return RELATION_LABELS[key] || '';
 }
 
-function formatCbsDateToDDMMYYYY(raw) {
-    const val = cleanCbsVal(raw);
-    if (!val) return '';
-
-    // ISO timestamps from CBS (e.g. "1999-06-30T18:30:00.000+00:00" = "01/07/1999" IST)
-    if (/^\d{4}-\d{2}-\d{2}T/.test(val)) {
-        const dt = new Date(val);
-        if (!isNaN(dt.getTime())) {
-            const ist = new Date(dt.getTime() + 5.5 * 60 * 60 * 1000);
-            const dd = String(ist.getUTCDate()).padStart(2, '0');
-            const mm = String(ist.getUTCMonth() + 1).padStart(2, '0');
-            const yyyy = String(ist.getUTCFullYear());
-            return `${dd}/${mm}/${yyyy}`;
-        }
-    }
-
-    const datePart = val.split(' ')[0].split('T')[0].replace(/[-.]/g, '/');
-    const parts = datePart.split('/').filter(Boolean);
-    if (parts.length !== 3) return '';
-    if (parts[0].length === 4) {
-        return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
-    }
-    if (parts[2].length === 4) {
-        return `${parts[0].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[2]}`;
-    }
-    return '';
-}
-
-function calcAgeFromDDMMYYYY(dobStr) {
-    if (!dobStr) return 0;
-    const parts = String(dobStr).split('/');
-    if (parts.length !== 3) return 0;
-    const day = parseInt(parts[0], 10);
-    const month = parseInt(parts[1], 10);
-    const year = parseInt(parts[2], 10);
-    if (!year || year <= 1900 || month < 1 || month > 12 || day < 1 || day > 31) return 0;
-    const today = new Date();
-    let age = today.getFullYear() - year;
-    const mDiff = (today.getMonth() + 1) - month;
-    if (mDiff < 0 || (mDiff === 0 && today.getDate() < day)) {
-        age--;
-    }
-    return age >= 0 ? age : 0;
-}
-
-function mapCbsRelationToCode(rawRel) {
-    const clean = cleanCbsVal(rawRel);
-    if (!clean) return { relation: '', otherRelation: '' };
-    const upper = clean.toUpperCase();
-    if (RELATION_LABELS[upper]) {
-        return { relation: upper, otherRelation: '' };
-    }
-    const norm = clean.toLowerCase().replace(/[^a-z]/g, '');
-    for (const [code, label] of Object.entries(RELATION_LABELS)) {
-        if (label.toLowerCase().replace(/[^a-z]/g, '') === norm) {
-            return { relation: code, otherRelation: '' };
-        }
-    }
-    if (norm === 'aunt') return { relation: 'K', otherRelation: '' };
-    return { relation: 'V', otherRelation: clean };
-}
-
-function mapCbsNominees(rawNominees) {
-    const list = Array.isArray(rawNominees)
-        ? rawNominees
-        : (rawNominees && typeof rawNominees === 'object' ? [rawNominees] : []);
-    if (list.length === 0) return [];
-
-    const mapped = [];
-    for (const n of list) {
-        if (!n || typeof n !== 'object') continue;
-        const name = cleanCbsVal(n.NOM_NAME || n.NOMINEE_NAME);
-        const addr = cleanCbsVal(n.NOM_ADDR || n.NOMINEE_ADDRESS);
-        if (!name && !addr) continue;
-
-        const dob = formatCbsDateToDDMMYYYY(n.NOM_BIRDT || n.DOB || n.NOMINEE_DOB);
-        const age = calcAgeFromDDMMYYYY(dob);
-        const { relation, otherRelation } = mapCbsRelationToCode(n.NOM_RELAT || n.RELATION);
-        const rawType = cleanCbsVal(n.NOMINEE_TYPE || n.NOMINATION_TYPE).toUpperCase();
-        const nominationType = (rawType === 'SC' || rawType === 'SUCCESSIVE') ? 'Successive' : 'Simultaneous';
-        const guardianName = cleanCbsVal(n.GUARDIAN_NAME || n.NOMDTLR_CARETAKER || n.APONITED_NAME);
-        const guardianAddr = cleanCbsVal(n.GUARDIAN_ADDRESS || n.APONITED_ADDRESS);
-        const isMinor = (age > 0 && age < 18) || rawType === 'M' || String(n.MINOR || '').toUpperCase() === 'Y' || !!guardianName;
-        const rawPct = Number(n.SHARE_PERCENTAGE ?? n.NOM_PER ?? n.PERCENTAGE ?? 0);
-
-        mapped.push({
-            NOMINEE_NAME: name,
-            NOMINEE_ADDRESS: addr,
-            DOB: dob,
-            NOMINEE_DOB: dob,
-            NOMINEE_AGE: age,
-            IS_MINOR: isMinor ? 1 : 0,
-            RELATION: relation,
-            OTHER_RELATION: otherRelation,
-            APONITED_NAME: guardianName,
-            APONITED_ADDRESS: guardianAddr,
-            NOMINATION_TYPE: nominationType,
-            SHARE_PERCENTAGE: (!isNaN(rawPct) && rawPct > 0) ? rawPct : 0,
-            SCHEMECODE: cleanCbsVal(n.SCHEMECODE),
-            ACCOUNTNO: cleanCbsVal(n.ACCOUNTNO)
-        });
-        if (mapped.length >= 4) break;
-    }
-
-    if (mapped.length > 0 && mapped.every((m) => !m.SHARE_PERCENTAGE) && mapped[0].NOMINATION_TYPE === 'Simultaneous') {
-        const basePct = Math.floor(100 / mapped.length);
-        let rem = 100 - (basePct * mapped.length);
-        for (let i = 0; i < mapped.length; i++) {
-            mapped[i].SHARE_PERCENTAGE = basePct + (rem > 0 ? 1 : 0);
-            if (rem > 0) rem--;
-        }
-    }
-    return mapped;
-}
-
 function cleanCbsVal(val) {
     if (val === undefined || val === null) return '';
     const str = String(val).trim();
@@ -1807,9 +1692,6 @@ exports.getCustomer = async (req, res) => {
         const kyc = customerData['KYC Details'] || {};
         const impRaw = customerData['Impairment Details'] || customerData['Disability Details'] || customerData['impairmentDetails'] || {};
         const imp = Array.isArray(impRaw) ? (impRaw[0] || {}) : impRaw;
-        const mappedNominees = mapCbsNominees(
-            customerData['Nominee Details'] || customerData['nomineeDetails'] || customerData['NOMINEE_DETAILS']
-        );
         const rawAddrs = Array.isArray(customerData['Address Details'])
             ? customerData['Address Details']
             : (customerData['Address Details'] ? [customerData['Address Details']] : []);
@@ -1935,8 +1817,7 @@ exports.getCustomer = async (req, res) => {
             OFFICE_LANDMARK: offAddr.LANDMARK || '',
 
             SIGN_IMAGE: signImg,
-            KYC_IMAGES: kycImages,
-            NOMINEES: mappedNominees
+            KYC_IMAGES: kycImages
         }
 
         if (customerData) {
