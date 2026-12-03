@@ -597,7 +597,7 @@ exports.onBoardCustomer = async (req, res) => {
                 "acctobeopn_atbrncd": await getBranchFromCBS(basicR.CREATED_BRANCH_ID),
                 "accopened_atbrn": await getBranchFromCBS(basicR.CREATED_BRANCH_ID),
 
-                "accopendt": "31-12-2026",//generateNewDate(),
+                "accopendt": "30-01-2027",//generateNewDate(),
 
                 "opnormdf": "A",
                 "accspecctg": (personalR.SPECIAL_CATEGORY),
