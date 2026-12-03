@@ -95,48 +95,52 @@ exports.create = async (req, res) => {
 
 exports.get = async (req, res) => {
     const supportKey = req.headers['supportkey'];
-        const applicantNo = req.body.APPLICANT_NO;
-        const rawAadhaar = req.body.AADHAAR_NUMBER !== undefined && req.body.AADHAAR_NUMBER !== null
-            ? String(req.body.AADHAAR_NUMBER).trim()
-            : '';
+    const applicantNo = req.body.APPLICANT_NO;
+    const rawAadhaar = req.body.AADHAAR_NUMBER !== undefined && req.body.AADHAAR_NUMBER !== null
+        ? String(req.body.AADHAAR_NUMBER).trim()
+        : '';
 
-        if (!rawAadhaar || !/^\d{12}$/.test(rawAadhaar)) {
+    if (!rawAadhaar || !/^\d{12}$/.test(rawAadhaar)) {
+        return res.send({
+            "code": 200,
+            "message": "OK",
+            "data": []
+        });
+    }
+
+    try {
+        const results = await db.executeQueryData(
+            `select * from aadhaar_verified_list where APPLICANT_NO = ? AND AADHAAR_NUMBER = ?`,
+            [applicantNo, rawAadhaar],
+            supportKey
+        );
+
+        if (results.length > 0) {
+            const latest = results[results.length - 1];
+            const resultAdress = latest.ADDRESS_ID
+                ? await db.executeQueryData(`select * from aadhaar_address where ID = ?`, [latest.ADDRESS_ID], supportKey)
+                : [];
+            latest.ADDRESS_ID = resultAdress;
             return res.send({
                 "code": 200,
                 "message": "OK",
-                "data": []
+                "data": [latest]
             });
         }
 
-        const q = `select * from aadhaar_verified_list where APPLICANT_NO = ? AND AADHAAR_NUMBER = ? ORDER BY ID DESC LIMIT 1`;
-
-        try {
-            const results = await db.executeQueryData(q, [applicantNo, rawAadhaar], supportKey);
-            if (results.length > 0) {
-                const resultAdress = results[0].ADDRESS_ID
-                    ? await db.executeQueryData(`select * from aadhaar_address where ID = ?`, [results[0].ADDRESS_ID], supportKey)
-                    : [];
-                results[0].ADDRESS_ID = resultAdress;
-                res.send({
-                    "code": 200,
-                    "message": "OK",
-                    "data": results
-                });
-            } else {
-            res.send({
-                        "code": 200,
-                        "message": "OK",
-                        "data": []
-                    });
-                }
+        return res.send({
+            "code": 200,
+            "message": "OK",
+            "data": []
+        });
     } catch (error) {
-                console.log("err", error);
-                res.status(400).send({
-                    "code": 400,
-                    "message": "Failed to get Aadhaar details"
-                });
-            }
-        };
+        console.log("err", error);
+        return res.status(400).send({
+            "code": 400,
+            "message": "Failed to get Aadhaar details"
+        });
+    }
+};
 
         exports.update = async (req, res) => {
             let data = reqData(req)

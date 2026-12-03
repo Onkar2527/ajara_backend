@@ -1690,6 +1690,8 @@ exports.getCustomer = async (req, res) => {
 
         const cd = customerData['Customer Details'] || {};
         const kyc = customerData['KYC Details'] || {};
+        const impRaw = customerData['Impairment Details'] || customerData['Disability Details'] || customerData['impairmentDetails'] || {};
+        const imp = Array.isArray(impRaw) ? (impRaw[0] || {}) : impRaw;
         const rawAddrs = Array.isArray(customerData['Address Details'])
             ? customerData['Address Details']
             : (customerData['Address Details'] ? [customerData['Address Details']] : []);
@@ -1739,6 +1741,8 @@ exports.getCustomer = async (req, res) => {
             BIRTHDATE: cd.BIRTHDATE,
             GENDER: cd.GENDER,
             MINOR: cd.MINOR,
+            GUARDIAN_ID: cleanCbsVal(cd.GUARDIANID),
+            RELATION_WITH_MINOR: cleanCbsVal(cd.RELATIONWITHMINOR),
             ANNUAL_INCOME: cleanCbsVal(cd.ANNUALINCOME),
             SMS_SUBSCRIPTION: cleanCbsVal(cd.SMSSUBSCRIPTION),
 
@@ -1767,6 +1771,16 @@ exports.getCustomer = async (req, res) => {
 
             DOCUMENTS_AUTHORITY: cleanCbsVal(cd.IDDOCISSUAUTH),
             DOCUMENTS_ISSUE_PLACE: cleanCbsVal(cd.ISSUIDDOCPLACE),
+
+            IS_DISABLED: (
+                imp.IMP_DIFSTATUS == 1 || imp.IMP_DIFSTATUS === '1' || imp.IMP_DIFSTATUS === 'Y' || imp.IMP_DIFSTATUS === true ||
+                imp.imp_difstatus == 1 || imp.imp_difstatus === '1' || imp.imp_difstatus === true ||
+                cd.IS_DISABLED == 1 || cd.IS_DISABLED === '1' || cd.IS_DISABLED === 'Y' ||
+                !!cleanCbsVal(imp.IMP_TYPOFIMP || imp.imp_typofimp || cd.IMP_TYPOFIMP || cd.TYPE_OF_DISABILITY)
+            ) ? 1 : 0,
+            TYPE_OF_DISABILITY: cleanCbsVal(imp.IMP_TYPOFIMP || imp.imp_typofimp || imp.TYPEOFIMPAIRMENT || imp.CODE || cd.IMP_TYPOFIMP || cd.TYPE_OF_DISABILITY),
+            DISABILITY_PERCENTAGE: cleanCbsVal(imp.IMP_PERCENTG || imp.imp_percentg || imp.DISABILITY_PERCENTAGE || cd.IMP_PERCENTG || cd.DISABILITY_PERCENTAGE),
+            UDID_NO: cleanCbsVal(imp.IMP_UDIDNUMBR || imp.imp_udidnumbr || imp.UDID_NO || cd.IMP_UDIDNUMBR || cd.UDID_NO),
 
             ALREADY_EXIST: customerData['Having individual account'] ?? customerData['Having individual account:'],
 

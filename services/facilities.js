@@ -2,7 +2,32 @@ const db = require('../utilities/dbModule');
 
 
 
-function reqData(req)
+let hasWhatsappColumn = null;
+
+async function ensureWhatsappColumn(supportKey) {
+    if (hasWhatsappColumn !== null) return hasWhatsappColumn;
+    try {
+        const cols = await db.executeQuery(
+            `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'facilities' AND COLUMN_NAME = 'WHATSAPP_BANKING'`,
+            supportKey
+        );
+        if (cols && cols.length > 0) {
+            hasWhatsappColumn = true;
+            return true;
+        }
+        await db.executeQuery(
+            `ALTER TABLE facilities ADD COLUMN WHATSAPP_BANKING TINYINT(1) DEFAULT 0`,
+            supportKey
+        );
+        hasWhatsappColumn = true;
+        return true;
+    } catch (e) {
+        hasWhatsappColumn = false;
+        return false;
+    }
+}
+
+function reqData(req, includeWhatsapp = false)
 {
     data = {
         APPLICANT_ID : req.body.APPLICANT_ID,
@@ -11,14 +36,18 @@ function reqData(req)
         STATEMENT_BY_EMAIL: req.body.STATEMENT_BY_EMAIL,
         SMS_ALERT: req.body.SMS_ALERT,
         ATM_CARD: req.body.ATM_CARD,
-        CONSENT_NEW_PRODUCT: req.body.CONSENT_NEW_PRODUCT,
-        ADDON_CARD: req.body.ADDON_CARD,
+        CONSENT_NEW_PRODUCT: req.body.CONSENT_NEW_PRODUCT ? 1 : 0,
+        ADDON_CARD: req.body.ADDON_CARD ? 1 : 0,
         APPLICANT1_NAME: req.body.APPLICANT1_NAME,
         APPLICANT2_NAME: req.body.APPLICANT2_NAME,
         APPLICANT3_NAME: req.body.APPLICANT3_NAME,
         APPLICANT4_NAME: req.body.APPLICANT4_NAME,
         UPI: req.body.UPI,
         MOBILE_BANKING: req.body.MOBILE_BANKING
+    }
+
+    if (includeWhatsapp) {
+        data.WHATSAPP_BANKING = req.body.WHATSAPP_BANKING ? 1 : 0;
     }
 
     return data;
@@ -45,7 +74,8 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
     const supportKey = req.headers['supportkey'];
-    const data = reqData(req);
+    const includeWhatsapp = await ensureWhatsappColumn(supportKey);
+    const data = reqData(req, includeWhatsapp);
     const q = `insert into facilities set ?`;
 
     try {
@@ -65,7 +95,8 @@ exports.create = async (req, res) => {
 
 exports.update = async (req, res) => {
     const supportKey = req.headers['supportkey'];
-    const data = reqData(req);
+    const includeWhatsapp = await ensureWhatsappColumn(supportKey);
+    const data = reqData(req, includeWhatsapp);
     let setData = '';
     let recData = [];
 
