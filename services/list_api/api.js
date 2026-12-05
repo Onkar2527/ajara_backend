@@ -601,7 +601,7 @@ exports.onBoardCustomer = async (req, res) => {
 
                 "opnormdf": "A",
                 "accspecctg": (personalR.SPECIAL_CATEGORY),
-                "nominee_type": nomineeR.NOMINATION_TYPE == "Simultaneous" ? "ST" : "SC",
+                "nominee_type": (nomineeR && nomineeR.length > 0 && String(nomineeR[0].NOMINATION_TYPE || "").trim().toLowerCase() === "simultaneous") ? "ST" : "SC",
             },
             "accdtl_obj": {
                 "schemecode": Number(depositR.SCHEME_CODE),
