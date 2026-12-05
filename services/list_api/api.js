@@ -1784,6 +1784,8 @@ exports.getCustomer = async (req, res) => {
             UDID_NO: cleanCbsVal(imp.IMP_UDIDNUMBR || imp.imp_udidnumbr || imp.UDID_NO || cd.IMP_UDIDNUMBR || cd.UDID_NO),
 
             ALREADY_EXIST: customerData['Having individual account'] ?? customerData['Having individual account:'],
+            FREEZCUST: cleanCbsVal(cd.FREEZCUST),
+            IS_FROZEN: String(cd.FREEZCUST || '').trim().toUpperCase() === 'Y',
 
             ADDRESSES: resolvedAddresses,
 
