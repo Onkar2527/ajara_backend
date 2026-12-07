@@ -445,7 +445,7 @@ exports.onBoardCustomer = async (req, res) => {
                 "maritalstatus": personalR.MARITAL_STATUS || "M",
                 "caste_code": Number(personalR.CASTE || 0),
                 "guardianid": (isMinorAccount && guardianR && guardianR["APPLICANTS_DATA"] && guardianR["APPLICANTS_DATA"].IS_OLD_CUSTOMER) ? guardianR["APPLICANTS_DATA"].CUSTOMER_ID : null,
-                "specialcat": Number(personalR.SPECIAL_CATEGORY || 0)
+                "splcat": Number(personalR.SPECIAL_CATEGORY || 0)
             },
             "custgurobj": (!isMinorAccount || !guardianR || !guardianR["APPLICANTS_DATA"] || guardianR["APPLICANTS_DATA"].IS_OLD_CUSTOMER == true) ? null : {
                 "reg_mobileno": isMinorAccount ? (guardianR.MOBILE_NUMBER || "") : Number(guardianR ? guardianR.MOBILE_NUMBER || 0 : ""),
@@ -468,7 +468,7 @@ exports.onBoardCustomer = async (req, res) => {
                 "proofdetailsid": Number(guardianR.PERMANENT_ADDRESS_PROOF),
                 "addproofidno": guardianR.PERMANENT_ADDRESS_PROOF_NUMBER,
                 "riskcat": Number(guardianR.RISK_CATEGORY),
-                "specialcat": Number(guardianR.SPECIAL_CATEGORY),
+                "splcat": Number(guardianR.SPECIAL_CATEGORY),
                 "panno": guardianR.PAN_NO, //"GTFDT8976M",
                 "fatherspouse": guardianR.FATHER_OR_SPOUSE,
                 "bankcode": 1,
@@ -818,6 +818,13 @@ exports.onBoardCustomer = async (req, res) => {
 
 
 
+// Applicant flagged "Is Constituent?" on a current account (stored in APPLICANTS_DATA by the frontend).
+// Constituent holders go to custobj_const; everyone else goes to custobj_join. Never both.
+function isConstituentHolder(customer) {
+    const ad = customer['APPLICANTS_DATA'];
+    return !!ad && (ad.IS_CONSTITUENT === true || ad.IS_CONSTITUENT === 1 || ad.IS_CONSTITUENT === '1' || ad.IS_CONSTITUENT === 'true');
+}
+
 async function getJoin(basic_details, serviceDetails, depositeDetails) {
     const query = `
 SELECT 
@@ -867,6 +874,8 @@ where per.APPLICANT_NO != 1 and per.APPLICANT_ID = ${basic_details.ID}
     }
 
     for (const customer of customers) {
+        // Constituent holders on a current account belong to custobj_const, not here
+        if (depositeDetails && depositeDetails.ACCOUNT_TYPE == 'C' && isConstituentHolder(customer)) continue;
         const cust = {
             "reg_mobileno": Number(customer.MOBILE_NUMBER || 0),
             "reg_emailid": customer.EMAIL_ID,
@@ -888,7 +897,7 @@ where per.APPLICANT_NO != 1 and per.APPLICANT_ID = ${basic_details.ID}
             "proofdetailsid": Number(customer.PERMANENT_ADDRESS_PROOF),
             "addproofidno": customer.PERMANENT_ADDRESS_PROOF_NUMBER,
             "riskcat": Number(customer.RISK_CATEGORY),
-            "specialcat": Number(customer.SPECIAL_CATEGORY),
+            "splcat": Number(customer.SPECIAL_CATEGORY),
             "panno": customer.PAN_NO, //"GTFDT8976M",
             "fatherspouse": customer.FATHER_OR_SPOUSE,
             "bankcode": 1,
@@ -1050,6 +1059,8 @@ where per.APPLICANT_NO != 1 and per.APPLICANT_ID = ${basic_details.ID}
     }
 
     for (const customer of customers) {
+        // Only constituent holders go to custobj_const; minors have no joint holders (guardian is custgurobj)
+        if (basic_details.IS_MINOR == 1 || !isConstituentHolder(customer)) continue;
         const cust = {
             "reg_mobileno": (customer.MOBILE_NUMBER || 0),
             "reg_emailid": customer.EMAIL_ID,
@@ -1071,7 +1082,7 @@ where per.APPLICANT_NO != 1 and per.APPLICANT_ID = ${basic_details.ID}
             "proofdetailsid": Number(customer.PERMANENT_ADDRESS_PROOF),
             "addproofidno": customer.PERMANENT_ADDRESS_PROOF_NUMBER,
             "riskcat": Number(customer.RISK_CATEGORY),
-            "specialcat": Number(customer.SPECIAL_CATEGORY),
+            "splcat": Number(customer.SPECIAL_CATEGORY),
             "panno": customer.PAN_NO, //"GTFDT8976M",
             "fatherspouse": customer.FATHER_OR_SPOUSE,
             "bankcode": 1,
