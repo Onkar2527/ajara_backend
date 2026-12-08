@@ -496,7 +496,7 @@ exports.update1 = async (req, res) => {
     let recData = [];
     Object.keys(data).forEach(key => {
         setData += `${key} = ? ,`;
-        recData.push(data[key]);
+        recData.push(data[key] === undefined ? null : data[key]);
     });
     setData = setData.slice(0, -1);
 
@@ -507,11 +507,15 @@ exports.update1 = async (req, res) => {
         connection = await db.openConnection();
         await db.executeQueryData(q, recData, supportKey);
 
-        if (ROLE_ID == 1) {
+        if (ROLE_ID == 1 && Array.isArray(applicants) && applicants.length > 0) {
             for (let i = 0; i < applicants.length; i++) {
                 const applicant = applicants[i];
                 const applicantNo = i + 1;
-                const existingApplicant = await db.executeQuery(`select * from applicants_personal_details where APPLICANT_ID = ${req.body.ID} AND APPLICANT_NO = ${applicantNo}`);
+                const existingApplicant = await db.executeQueryData(
+                    `select * from applicants_personal_details where APPLICANT_ID = ? AND APPLICANT_NO = ?`,
+                    [req.body.ID, applicantNo],
+                    supportKey
+                );
 
                 if (existingApplicant.length > 0) {
                     // Update existing applicant
@@ -536,6 +540,25 @@ exports.update1 = async (req, res) => {
                 if (applicantKycImages) {
                     await syncCbsKycImages(req.body.ID, applicantNo, applicantKycImages, supportKey);
                 }
+            }
+
+            // Delete stale per-applicant records when guardian or joint applicants are removed
+            const maxApplicantNo = applicants.length;
+            const cleanupTables = [
+                'applicants_personal_details',
+                'applicant_photos',
+                'applicant_documents',
+                'financial_information',
+                'property_information',
+                'loan_information',
+                'other_bank_account'
+            ];
+            for (const table of cleanupTables) {
+                await db.executeQueryData(
+                    `delete from ${table} where APPLICANT_ID = ? AND APPLICANT_NO > ?`,
+                    [req.body.ID, maxApplicantNo],
+                    supportKey
+                );
             }
         }
 
