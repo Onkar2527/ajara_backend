@@ -828,7 +828,7 @@ function isConstituentHolder(customer) {
 async function getJoin(basic_details, serviceDetails, depositeDetails) {
     const query = `
 SELECT 
-per.*, fin.*
+per.*, fin.*, per.APPLICANT_NO AS APPLICANT_NO, per.APPLICANT_ID AS APPLICANT_ID
 FROM
 applicants_personal_details per
 LEFT OUTER JOIN
@@ -852,6 +852,13 @@ where per.APPLICANT_NO != 1 and per.APPLICANT_ID = ${basic_details.ID}
             "impairobj_join": null
         }
     }
+
+    const [jointDocuments, jointPhotos] = customers.length > 0
+        ? await Promise.all([
+            db.executeQueryData(`select * from applicant_documents where APPLICANT_ID = ? AND APPLICANT_NO != 1`, [basic_details.ID]),
+            db.executeQueryData(`select * from applicant_photos where APPLICANT_ID = ? AND APPLICANT_NO != 1`, [basic_details.ID])
+        ])
+        : [[], []];
 
     if (basic_details) {
         const h_applicantsData = basic_details.APPLICANTS_DATA || basic_details.APPLICANT_DATA || [];
@@ -970,11 +977,25 @@ where per.APPLICANT_NO != 1 and per.APPLICANT_ID = ${basic_details.ID}
             "jhsr": (customer.APPLICANT_NO - 1)
         }
 
+        const customerDocs = Array.isArray(jointDocuments)
+            ? jointDocuments.filter((doc) => doc.APPLICANT_NO == customer.APPLICANT_NO)
+            : [];
+        const customerPhoto = Array.isArray(jointPhotos)
+            ? jointPhotos.find((photo) => photo.APPLICANT_NO == customer.APPLICANT_NO)
+            : null;
+
+        const kcdPhotoJ = (await getDocument('Applicant Photo', customerDocs)) ||
+            (customerPhoto && customerPhoto.IMAGE_LINK ? await readBase64ImageFile(customerPhoto.IMAGE_LINK) : '');
+
         const kyc_2 = {
             "kcd_addproff": Number(customer.PERMANENT_ADDRESS_PROOF),
             "kcd_addidno": customer.PERMANENT_ADDRESS_PROOF_NUMBER,
             "kcd_idproof": Number(customer.ID_PROOF),
             "kcd_ididno": customer.ID_PROOF_NUMBER,
+            "kcd_photo_j": kcdPhotoJ,
+            "kcd_iddocimage_j": await getDocument('Applicant ID Proof', customerDocs),
+            "kcd_adddocimage_j": await getDocument('Applicant Address Proof', customerDocs),
+            "kcd_sign_j": await getDocument('Signature', customerDocs),
             "bankcode": 1,
             "brncode": await getBranchFromCBS(basic_details.CREATED_BRANCH_ID),
             "jhsr": (customer.APPLICANT_NO - 1)
@@ -1197,29 +1218,42 @@ where per.APPLICANT_NO != 1 and per.APPLICANT_ID = ${basic_details.ID}
     return obj;
 }
 
+async function readBase64ImageFile(filelink) {
+    if (!filelink) return '';
+    try {
+        let res = await fs.readFile(filelink, { encoding: 'utf-8' });
+        res = res.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/i, '');
+        return res;
+    } catch (e) {
+        console.error(`Error reading document file ${filelink}:`, e.message);
+        return '';
+    }
+}
+
 async function getDocument(NAME, arr) {
-    let filelink = ''
     if (!arr || !Array.isArray(arr)) return '';
+    const targetName = String(NAME || '').trim().toLowerCase();
+    const aliasNames = targetName === 'signature'
+        ? ['signature', 'sign', 'applicant signature']
+        : [targetName];
+
+    let filelink = '';
     for (let doc of arr) {
-        if (doc && doc.DOCUMENT_NAME == NAME) {
+        if (doc && doc.DOCUMENT_NAME == NAME && doc.FILE_LINK) {
             filelink = doc.FILE_LINK;
             break;
         }
     }
-
-    if (filelink) {
-        try {
-            let pathD = filelink;
-
-            let res = await fs.readFile(pathD, { encoding: 'utf-8' });
-
-            res = res.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/i, '');
-            return res;
-        } catch (e) {
-            console.error(`Error reading document file ${filelink}:`, e.message);
-            return '';
+    if (!filelink && targetName) {
+        for (let doc of arr) {
+            if (doc && doc.DOCUMENT_NAME && aliasNames.includes(doc.DOCUMENT_NAME.trim().toLowerCase()) && doc.FILE_LINK) {
+                filelink = doc.FILE_LINK;
+                break;
+            }
         }
-    } else return '';
+    }
+
+    return readBase64ImageFile(filelink);
 }
 
 
